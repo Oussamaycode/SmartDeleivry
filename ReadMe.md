@@ -1,0 +1,95 @@
+# 📦 Smart Delivery Management System (SDMS) — SmartLogi
+
+Application web et API REST modulaire conçue pour moderniser, centraliser et automatiser la gestion des opérations logistiques et le suivi des colis de **SmartLogi** à travers le Maroc. Le système remplace les registres papier et fichiers Excel par une plateforme robuste dotée d'une traçabilité complète et d'un chatbot de support client propulsé par un LLM.
+
+---
+
+## 📋 Table des matières
+
+1. [Contexte et Objectifs](#-contexte-et-objectifs)
+2. [Rôles et Fonctionnalités](#-rôles-et-fonctionnalités)
+3. [Architecture et Stack Technique](#-architecture-et-stack-technique)
+4. [Modèle de Données et Règles Métier](#-modèle-de-données-et-règles-métier)
+5. [Structure du Projet](#-structure-du-projet)
+6. [Installation et Configuration](#-installation-et-configuration)
+7. [Documentation de l'API](#-documentation-de-lapi)
+
+---
+
+## 🎯 Contexte et Objectifs
+
+**SmartLogi** souhaite éliminer les erreurs de saisie, les pertes d'informations et le manque de visibilité liés à ses outils manuels actuels. **SDMS** répond à ce besoin en offrant :
+
+* **Centralisation des données :** Gestion unifiée des clients expéditeurs, destinataires, colis, livreurs et zones géographiques.
+* **Suivi du cycle de vie :** Pilotage complet des colis (*création, collecte, stockage, transit, livraison*) avec conservation de l'historique.
+* **Affectation intelligente :** Attribution des livraisons aux livreurs selon leur zone de couverture.
+* **Recherche avancée :** Filtrage multicritère, tri, recherche par mot-clé et pagination sur les entités principales.
+* **Support client intelligent :** Intégration d'un chatbot connecté à un modèle LLM distant via API REST (`httpx`).
+
+---
+
+## 👥 Rôles et Fonctionnalités
+
+| Rôle | Fonctionnalités principales |
+| :--- | :--- |
+| **Gestionnaire logistique** | • Superviser l'ensemble des opérations et consulter l'historique complet.<br>• Gérer les clients, les colis, les livreurs et les zones (CRUD).<br>• Affecter les colis aux livreurs par zone.<br>• Rechercher, filtrer (statut, zone, ville, priorité), trier et paginer les listes. |
+| **Livreur** | • Consulter la liste de ses colis assignés avec leurs priorités et zones.<br>• Mettre à jour le statut des livraisons et joindre une preuve de livraison. |
+| **Client expéditeur** | • Créer des demandes de livraison.<br>• Consulter ses colis en cours ou livrés et suivre leur évolution.<br>• Interroger le chatbot sur les services et démarches d'expédition. |
+| **Destinataire** | • Suivre l'état d'avancement et l'historique d'un colis via son numéro de suivi.<br>• Obtenir des informations sur la réception via le chatbot. |
+
+---
+
+## 🛠️ Architecture et Stack Technique
+
+Le backend suit une architecture modulaire stricte respectant les bonnes pratiques de développement Python :
+
+* **Framework Web :** FastAPI (API REST haute performance)
+* **Validation & Configuration :** Pydantic v2 & `pydantic-settings` (`.env`)
+* **Base de données & ORM :** PostgreSQL & SQLAlchemy 2.0
+* **Migrations :** Alembic
+* **Mapping Explicite :** Fonctions dédiées dans un fichier `mapper.py` par module (séparation stricte entre modèles SQLAlchemy et schémas Pydantic)
+* **Injection de dépendances :** Utilisation native de `Depends()` (sessions DB, services, règles métier)
+* **Client HTTP Asynchrone :** `httpx` pour la communication avec l'API REST du modèle LLM
+* **Observabilité & Docs :** Module standard `logging` et documentation interactive OpenAPI / Swagger (`/docs`)
+* **Gestion de projet :** Git / GitHub & Jira
+
+---
+
+## 🗄️ Modèle de Données et Règles Métier
+
+### Entités principales
+
+* **`ClientExpediteur`** : `id`, `nom`, `prenom`, `email`, `telephone`, `adresse`
+* **`Destinataire`** : `id`, `nom`, `prenom`, `email`, `telephone`, `adresse`
+* **`Zone`** : `id`, `nom`, `code_postal`
+* **`Livreur`** : `id`, `nom`, `prenom`, `telephone`, `vehicule`, `id_zone`
+* **`Colis`** : `id`, `numero_suivi`, `description`, `poids`, `statut`, `priorite`, `ville_destination`, `id_livreur`, `id_client_expediteur`, `id_destinataire`, `id_zone`, `chemin_preuve_livraison` *(nullable)*, `date_creation`
+* **`HistoriqueLivraison`** : `id`, `id_colis`, `statut`, `date_changement`, `commentaire`
+
+### Règles métier appliquées
+
+1. **Traçabilité automatique :** Toute création de colis ou modification de son statut génère automatiquement une entrée datée dans `HistoriqueLivraison`.
+2. **Preuve de livraison obligatoire :** Un colis ne peut passer au statut *Livré* sans qu'un `chemin_preuve_livraison` valide ne soit renseigné.
+3. **Cohérence géographique :** Un colis ne peut être affecté qu'à un livreur rattaché à la même `Zone` que le colis.
+
+---
+
+## 📁 Structure du Projet
+
+```text
+sdms-smartlogi/
+├── alembic/                  # Scripts de migration de base de données
+├── app/
+│   ├── core/                 # Configuration (.env), base de données, logging
+│   ├── modules/              # Architecture modulaire par domaine métier
+│   │   ├── colis/            # router.py, service.py, repository.py, models.py, schemas.py, mapper.py
+│   │   ├── clients/
+│   │   ├── destinataires/
+│   │   ├── livreurs/
+│   │   ├── zones/
+│   │   └── chatbot/          # Intégration client httpx vers l'API LLM
+│   └── main.py               # Point d'entrée FastAPI et enregistrement des routeurs
+├── .env.example              # Modèle des variables d'environnement
+├── alembic.ini               # Configuration Alembic
+├── requirements.txt          # Dépendances Python
+└── README.md
