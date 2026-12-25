@@ -47,6 +47,7 @@ Le backend suit une architecture modulaire stricte respectant les bonnes pratiqu
 * **Validation & Configuration :** Pydantic v2 & `pydantic-settings` (`.env`)
 * **Base de données & ORM :** PostgreSQL & SQLAlchemy 2.0
 * **Migrations :** Alembic
+* **Architecture modulaire :** Chaque domaine possède ses propres `router.py`, `schemas.py`, `mapper.py`, `repository.py` et, lorsque nécessaire, `services.py`
 * **Mapping Explicite :** Fonctions dédiées dans un fichier `mapper.py` par module (séparation stricte entre modèles SQLAlchemy et schémas Pydantic)
 * **Injection de dépendances :** Utilisation native de `Depends()` (sessions DB, services, règles métier)
 * **Client HTTP Asynchrone :** `httpx` pour la communication avec l'API REST du modèle LLM
@@ -54,6 +55,58 @@ Le backend suit une architecture modulaire stricte respectant les bonnes pratiqu
 * **Gestion de projet :** Git / GitHub & Jira
 
 ---
+
+## Installation et démarrage
+
+Python 3.10+ est requis. Pour démarrer localement, SQLite est utilisé par
+défaut. Pour PostgreSQL, copiez `.env.example` vers `.env` et renseignez
+`DATABASE_URL`.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+python -m alembic upgrade head
+python -m uvicorn app.main:app --reload
+```
+
+L'API est disponible sur `http://localhost:8000`, Swagger sur `/docs`, et le
+contrôle de disponibilité sur `/health`. Sans fichier `.env`, la base locale
+est `sqlite:///./sdms.db`. Après un changement de modèle, créez une migration
+avec `python -m alembic revision --autogenerate -m "description"`, puis
+appliquez-la avec `python -m alembic upgrade head`.
+
+### Routes actuellement disponibles
+
+| Méthode | Route | Description |
+|---|---|---|
+| `POST`, `GET`, `PUT`, `DELETE` | `/zones` | Gérer les zones |
+| `POST`, `GET`, `PUT`, `DELETE` | `/senders`, `/recipients`, `/couriers` | Gérer les acteurs |
+| `POST`, `GET`, `PUT`, `DELETE` | `/parcels` | Gérer et rechercher les colis (filtres, tri, pagination) |
+| `GET` | `/senders/{id}/parcels` | Consulter les colis d'un expéditeur |
+| `GET` | `/couriers/{id}/parcels` | Consulter les colis affectés à un livreur |
+| `GET` | `/parcels/{id}` | Consulter un colis |
+| `POST` | `/parcels/{id}/assign` | Affecter un livreur de la même zone |
+| `POST` | `/parcels/{id}/proof` | Téléverser une preuve JPEG, PNG ou PDF (5 Mo maximum) |
+| `GET` | `/delivery-proofs/{filename}` | Télécharger une preuve de livraison |
+| `PATCH` | `/parcels/{id}/status` | Changer le statut ; preuve obligatoire pour livraison |
+| `GET` | `/tracking/{tracking_number}` | Consulter le suivi et l'historique |
+| `GET` | `/parcels/{id}/history` | Consulter l'historique d'un colis |
+| `POST` | `/chatbot` | Transmettre une question au LLM configuré |
+
+Les statuts suivent l'ordre `created` → `collected` → `stored` →
+`in_transit` → `delivered`. Les sauts et retours en arrière sont refusés ; une
+preuve de livraison est obligatoire pour le dernier changement.
+La preuve doit être téléversée lorsque le colis est en transit ; son type est
+vérifié à partir de sa signature et sa taille est limitée par
+`MAX_PROOF_SIZE_BYTES`. Les fichiers sont stockés sous `UPLOAD_DIR` (par défaut
+`uploads/`, à conserver sur un volume persistant en déploiement).
+
+Le chatbot attend une API LLM REST qui accepte `{"message": "..."}` (et
+`"model"` si configuré) et retourne `{"answer": "..."}`. Configurez son URL et,
+si nécessaire, son jeton via `LLM_API_URL`, `LLM_API_KEY` et `LLM_MODEL`.
+Lancer les tests avec `python -m pytest`.
 
 ## 🗄️ Modèle de Données et Règles Métier
 
@@ -82,12 +135,10 @@ sdms-smartlogi/
 ├── app/
 │   ├── core/                 # Configuration (.env), base de données, logging
 │   ├── modules/              # Architecture modulaire par domaine métier
-│   │   ├── colis/            # router.py, service.py, repository.py, models.py, schemas.py, mapper.py
-│   │   ├── clients/
-│   │   ├── destinataires/
-│   │   ├── livreurs/
-│   │   ├── zones/
-│   │   └── chatbot/          # Intégration client httpx vers l'API LLM
+│   │   ├── parcels/          # router, schemas, mapper, repository, services
+│   │   ├── people/           # router, schemas, mapper, repository
+│   │   ├── zones/            # router, schemas, mapper, repository
+│   │   └── chatbot/          # router, schemas, mapper, repository
 │   └── main.py               # Point d'entrée FastAPI et enregistrement des routeurs
 ├── .env.example              # Modèle des variables d'environnement
 ├── alembic.ini               # Configuration Alembic
