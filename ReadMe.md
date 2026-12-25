@@ -108,6 +108,23 @@ Le chatbot attend une API LLM REST qui accepte `{"message": "..."}` (et
 si nécessaire, son jeton via `LLM_API_URL`, `LLM_API_KEY` et `LLM_MODEL`.
 Lancer les tests avec `python -m pytest`.
 
+### Démarrage avec Docker
+
+Docker Compose démarre l'API FastAPI, PostgreSQL et un volume persistant pour les
+preuves de livraison :
+
+```powershell
+docker compose up --build
+```
+
+L'API est disponible sur `http://localhost:8000` et les migrations Alembic sont
+appliquées automatiquement au démarrage. Pour modifier les secrets ou la
+configuration du chatbot, définissez `JWT_SECRET_KEY`, `LLM_API_URL`,
+`LLM_API_KEY` ou `LLM_MODEL` dans votre environnement avant de lancer Compose.
+
+Arrêtez les services avec `docker compose down`. Ajoutez `-v` à cette commande
+pour supprimer aussi les données PostgreSQL et les preuves stockées.
+
 ## 🗄️ Modèle de Données et Règles Métier
 
 ### Entités principales
